@@ -220,11 +220,12 @@ function uploadInput(input: unknown): {
 
 export const registerMember = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
-    const body = (input ?? {}) as { username?: unknown; password?: unknown; displayName?: unknown };
+    const body = (input ?? {}) as { username?: unknown; password?: unknown; displayName?: unknown; deviceId?: unknown };
     return {
       username: typeof body.username === "string" ? body.username : "",
       password: typeof body.password === "string" ? body.password : "",
       displayName: typeof body.displayName === "string" ? body.displayName : "",
+      deviceId: typeof body.deviceId === "string" ? body.deviceId : "",
     };
   })
   .handler(async ({ data }): Promise<Ok<{ username: string }> | Err> => {
@@ -242,6 +243,11 @@ export const registerMember = createServerFn({ method: "POST" })
     }
     const sql = await getSql();
     const key = username.toLowerCase();
+    const device = await import("@/lib/library/device.server");
+    device.ensureDeviceId(data.deviceId);
+    if (await device.isSignupBanned(sql, data.deviceId)) {
+      return fail("Thiết bị hoặc mạng này đã bị chủ web chặn tạo tài khoản.", true);
+    }
     if (await isBlocked(sql, key)) return fail("Tên đăng nhập này đã bị chặn.");
     const taken = await sql<{ username_key: string }>`
       select username_key from profiles where username_key = ${key}
@@ -273,6 +279,7 @@ export const registerMember = createServerFn({ method: "POST" })
       return fail("Không tạo được tài khoản. Thử một tên đăng nhập khác.");
     }
     await sql`delete from deleted_accounts where username_key = ${key}`;
+    await device.recordDevice(sql, userId, data.deviceId).catch(() => {});
     return { ok: true, data: { username } };
   });
 
@@ -355,6 +362,10 @@ export const loadLibrary = createServerFn({ method: "GET" })
     const access = await requireMember(context.userId);
     if (!access.ok) return access;
     const sql = await getSql();
+    if (access.profile.role !== "owner") {
+      const device = await import("@/lib/library/device.server");
+      await device.recordDevice(sql, context.userId).catch(() => {});
+    }
     const subjectRows = await sql<{ id: string; name: string }>`
       select id, name from subjects order by created_at asc, name asc
     `;
@@ -596,9 +607,11 @@ export const listPeople = createServerFn({ method: "GET" })
       created: string;
       blocked: boolean;
       reset_requested: boolean;
+      device_banned: boolean;
     }>`
       select p.username, p.display_name, p.role,
              to_char(p.created_at, 'DD/MM/YYYY') as created,
+             exists(select 1 from device_bans d where d.username = p.username_key) as device_banned,
              exists(select 1 from blocks b where b.username = p.username_key) as blocked,
              exists(select 1 from password_requests r where r.username_key = p.username_key) as reset_requested
       from profiles p
@@ -618,6 +631,7 @@ export const listPeople = createServerFn({ method: "GET" })
       registered: true,
       role: person.role,
       resetRequested: asBool(person.reset_requested),
+      deviceBanned: asBool(person.device_banned),
     }));
     for (const extra of extras) {
       people.push({
@@ -628,6 +642,7 @@ export const listPeople = createServerFn({ method: "GET" })
         registered: false,
         role: "unknown",
         resetRequested: false,
+        deviceBanned: false,
       });
     }
     return { ok: true, data: people };
@@ -654,8 +669,76 @@ export const setBlock = createServerFn({ method: "POST" })
       await sql`insert into blocks (username) values (${key}) on conflict (username) do nothing`;
     } else {
       await sql`delete from blocks where username = ${key}`;
+      await sql`delete from device_bans where username = ${key}`;
     }
     return { ok: true, data: null };
+  });
+
+export const banPermanently = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const body = (input ?? {}) as { username?: unknown; includeNetwork?: unknown };
+    return {
+      username: typeof body.username === "string" ? body.username : "",
+      includeNetwork: body.includeNetwork === true,
+    };
+  })
+  .handler(async ({ context, data }): Promise<Ok<{ devices: number; networks: number }> | Err> => {
+    const access = await requireMember(context.userId);
+    if (!requireOwner(access)) return access.ok ? fail("Chỉ chủ web mới chặn được người dùng.") : access;
+    const username = normalizeUsername(data.username);
+    if (!username) return fail(usernameMessage);
+    if (isOwnerUsername(username)) return fail("Không thể chặn tài khoản chủ web.");
+    const sql = await getSql();
+    const key = username.toLowerCase();
+    const found = await sql<{ user_id: string; role: "owner" | "user" }>`
+      select user_id, role from profiles where username_key = ${key}
+    `;
+    const target = found[0];
+    if (!target) return fail("Không tìm thấy tài khoản này.");
+    if (target.role === "owner" || target.user_id === access.profile.user_id) {
+      return fail("Không thể chặn tài khoản chủ web.");
+    }
+    await sql`insert into blocks (username) values (${key}) on conflict (username) do nothing`;
+    await sql`delete from "session" where "userId" = ${target.user_id}`;
+    const seen = await sql<{ device_hash: string; ip_hash: string }>`
+      select distinct device_hash, ip_hash from account_devices where user_id = ${target.user_id}
+    `;
+    const devices = new Set(seen.map((row) => row.device_hash));
+    const networks = new Set(seen.map((row) => row.ip_hash).filter(Boolean));
+    for (const value of devices) {
+      await sql`
+        insert into device_bans (kind, value_hash, username) values (${"device"}, ${value}, ${key})
+        on conflict (kind, value_hash) do nothing
+      `;
+    }
+    if (data.includeNetwork) {
+      for (const value of networks) {
+        await sql`
+          insert into device_bans (kind, value_hash, username) values (${"ip"}, ${value}, ${key})
+          on conflict (kind, value_hash) do nothing
+        `;
+      }
+    }
+    if (devices.size === 0) {
+      return fail(
+        "Đã chặn tài khoản, nhưng chưa có dữ liệu thiết bị của người này (họ chưa đăng nhập lại từ khi tính năng này được bật).",
+      );
+    }
+    return { ok: true, data: { devices: devices.size, networks: data.includeNetwork ? networks.size : 0 } };
+  });
+
+/** Gọi khi mở màn đăng nhập/đăng ký: gắn cookie thiết bị, trả id để trình duyệt cất thêm trong localStorage. */
+export const touchDevice = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const body = (input ?? {}) as { deviceId?: unknown };
+    return { deviceId: typeof body.deviceId === "string" ? body.deviceId : "" };
+  })
+  .handler(async ({ data }): Promise<{ deviceId: string; banned: boolean }> => {
+    const device = await import("@/lib/library/device.server");
+    const deviceId = device.ensureDeviceId(data.deviceId);
+    const sql = await getSql();
+    return { deviceId, banned: await device.isSignupBanned(sql, deviceId) };
   });
 
 export const deleteUserAccount = createServerFn({ method: "POST" })

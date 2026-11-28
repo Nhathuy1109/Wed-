@@ -64,6 +64,8 @@ export type Person = {
   registered: boolean;
   role: "owner" | "user" | "unknown";
   resetRequested: boolean;
+  /** Thiết bị (và mạng, nếu chọn) của người này bị chặn tạo tài khoản mới. */
+  deviceBanned: boolean;
 };
 
 export type MySubmission = {
