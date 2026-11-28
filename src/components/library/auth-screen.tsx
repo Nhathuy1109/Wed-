@@ -1,11 +1,20 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff } from "lucide-react";
-import { registerMember, requestPasswordReset } from "@/lib/library/api";
+import { registerMember, requestPasswordReset, touchDevice } from "@/lib/library/api";
 import { signInWithUsername } from "@/lib/library/client-auth";
 import { OWNER_USERNAME, FRESH_VISIT_KEY, NOTICE_CACHE_KEY } from "@/lib/library/ids";
 
 const NOTICE_KEY = "library-notice";
+const DEVICE_KEY = "wed-device-id";
+
+function readDeviceId(): string {
+  try {
+    return localStorage.getItem(DEVICE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 function takeNotice(): string {
   try {
@@ -51,6 +60,28 @@ export function AuthScreen() {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [message, setMessage] = useState(takeNotice);
   const [pending, setPending] = useState(false);
+  const [banned, setBanned] = useState(false);
+
+  // Gắn "dấu thiết bị": cookie do server cấp + bản sao trong localStorage (mất một trong hai vẫn nhận ra).
+  useEffect(() => {
+    let alive = true;
+    touchDevice({ data: { deviceId: readDeviceId() } })
+      .then((result) => {
+        if (!alive) return;
+        try {
+          localStorage.setItem(DEVICE_KEY, result.deviceId);
+        } catch {
+          /* ignore */
+        }
+        setBanned(result.banned);
+      })
+      .catch(() => {
+        /* không có mạng: server vẫn kiểm tra lại lúc đăng ký */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const owner = tab === "owner";
   const register = !owner && mode === "register";
@@ -66,7 +97,7 @@ export function AuthScreen() {
     setMessage("");
     try {
       if (register) {
-        const created = await registerMember({ data: { username, password, displayName } });
+        const created = await registerMember({ data: { username, password, displayName, deviceId: readDeviceId() } });
         if (!created.ok) {
           setMessage(created.message);
           return;
@@ -142,6 +173,11 @@ export function AuthScreen() {
               ? "Mật khẩu được kiểm tra trên máy chủ. Sau lần vào đầu tiên, hãy đặt mật khẩu mới."
               : "Tài khoản lưu trên máy chủ, nên đổi điện thoại hay trình duyệt vẫn đăng nhập được."}
           </p>
+          {register && banned ? (
+            <p role="alert" className="mb-3 rounded-xl bg-bg px-3 py-2 text-sm font-semibold text-danger">
+              Thiết bị hoặc mạng này đã bị chủ web chặn tạo tài khoản mới.
+            </p>
+          ) : null}
           <form id="auth-form" key={owner ? "owner" : mode} onSubmit={onSubmit} className="space-y-3">
             {register ? (
               <label className="block text-sm font-medium">

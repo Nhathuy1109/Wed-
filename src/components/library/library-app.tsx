@@ -83,6 +83,7 @@ import {
   saveQuizResult,
   setAnonymous,
   setBlock,
+  banPermanently,
   setFavorite as saveFavorite,
   setNickname,
   submitDocument,
@@ -2802,6 +2803,7 @@ function PeoplePanel({
                   {person.username}
                   {person.registered ? ` · đăng ký ${person.created}` : " · chưa đăng ký"}
                   {person.blocked ? " · đã chặn" : ""}
+                  {person.deviceBanned ? " · chặn thiết bị" : ""}
                 </p>
                 {person.resetRequested ? (
                   <p className="mt-1 text-sm font-semibold text-accent">Đã yêu cầu đặt lại mật khẩu</p>
@@ -2904,6 +2906,41 @@ function PeoplePanel({
                   }
                 >
                   {person.blocked ? "Bỏ chặn" : "Chặn"}
+                </button>
+              )}
+              {person.role === "owner" || !person.registered || person.deviceBanned ? null : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="h-11 rounded-full border border-danger px-4 text-sm font-semibold text-danger disabled:opacity-60"
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        `Chặn vĩnh viễn "${person.username}"? Tài khoản bị chặn và thiết bị của họ không đăng ký thêm tài khoản mới được nữa. Có thể gỡ bằng nút "Bỏ chặn".`,
+                      )
+                    ) {
+                      return;
+                    }
+                    const includeNetwork = window.confirm(
+                      "Chặn luôn cả mạng wifi/IP họ đang dùng?\n\nBấm OK: ai dùng chung wifi này (nhà, trường, quán...) cũng không đăng ký mới được.\nBấm Hủy: chỉ chặn thiết bị của họ.",
+                    );
+                    void run(async () => {
+                      const result = await banPermanently({ data: { username: person.username, includeNetwork } });
+                      if (!result.ok) {
+                        setNotice(result.message);
+                      } else {
+                        setNotice(
+                          `Đã chặn vĩnh viễn ${person.username}: ${result.data.devices} thiết bị${
+                            includeNetwork ? `, ${result.data.networks} mạng` : ""
+                          }.`,
+                        );
+                      }
+                      const next = await listPeople();
+                      if (next.ok) setPeople(next.data);
+                    });
+                  }}
+                >
+                  Chặn vĩnh viễn
                 </button>
               )}
               {person.role === "owner" || !person.registered ? null : (
