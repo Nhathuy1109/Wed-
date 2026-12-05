@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import {
   BookOpen,
   ClipboardList,
+  Calculator,
+  History,
   File,
   FileArchive,
   FileImage,
@@ -14,7 +16,6 @@ import {
   Presentation,
   Sun,
   PawPrint,
-  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { fileKind, type FileKind } from "@/lib/library/ids";
@@ -23,7 +24,7 @@ import { setThemePref, useThemePref, type ThemePref } from "@/lib/theme";
 
 /* ---------- Thanh điều hướng dưới ---------- */
 
-export type TabId = "home" | "subjects" | "practice" | "wordquiz" | "room" | "study" | "me";
+export type TabId = "home" | "subjects" | "practice" | "wordquiz" | "room" | "study" | "gpa" | "me";
 
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "home", label: "Trang chủ", icon: House },
@@ -31,7 +32,8 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "practice", label: "Ôn tập", icon: ClipboardList },
   { id: "wordquiz", label: "Word→TN", icon: FilePenLine },
   { id: "room", label: "Ôn chung", icon: Users },
-  { id: "study", label: "Học tập", icon: Sparkles },
+  { id: "study", label: "Lịch sử", icon: History },
+  { id: "gpa", label: "Tính GPA", icon: Calculator },
   { id: "me", label: "Tôi", icon: PawPrint },
 ];
 
@@ -64,7 +66,7 @@ export function BottomNav({
                 type="button"
                 aria-current={current ? "page" : undefined}
                 onClick={() => onChange(tab.id)}
-                className={`relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-semibold transition-colors ${
+                className={`relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-2xl text-[9px] leading-3 font-semibold whitespace-nowrap transition-colors ${
                   current ? "bg-pink text-accent" : "text-muted"
                 }`}
               >

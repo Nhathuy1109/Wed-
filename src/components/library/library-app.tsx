@@ -15,10 +15,10 @@ import {
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
+  Calculator,
   Download,
   FolderOpen,
   History,
-  Sparkles,
   LogOut,
   Maximize,
   Maximize2,
@@ -45,6 +45,8 @@ import { WordQuizTab } from "@/components/library/word-quiz-tab";
 import { StudyRoom } from "@/components/library/study-room";
 import { roomPoll } from "@/lib/library/room-api";
 import { StudyHub } from "@/components/library/study-hub";
+import { GpaCalculatorTab } from "@/components/library/gpa-calculator-tab";
+import { GpaHistoryPanel } from "@/components/library/gpa-history-panel";
 import { OfficePreview, officeKind } from "@/components/library/office-preview";
 import {
   Avatar,
@@ -128,7 +130,7 @@ type Viewer =
   | { kind: "practice"; id: string; name: string; html: string }
   | { kind: "file"; id: string; name: string; url: string; mime: string };
 
-type Panel = "users" | "share" | "review" | "info";
+type Panel = "users" | "share" | "review" | "info" | "gpaHistory";
 
 type SearchHit = { key: string; title: string; meta: string; icon: ReactNode; open: () => void };
 
@@ -385,7 +387,6 @@ export function LibraryApp() {
     return () => { live = false; clearInterval(t); };
   }, [me, tab]);
   const [practiceView, setPracticeView] = useState<"quizzes" | "rank">("quizzes");
-  const [studyPane, setStudyPane] = useState<"assistant" | "history">("assistant");
   const [rankVersion, setRankVersion] = useState(0);
   const [subjectId, setSubjectId] = useState<string | null>(null);
   const [section, setSection] = useState<SectionId>("theory");
@@ -1299,6 +1300,9 @@ export function LibraryApp() {
         {!loading && !error && !searching && panel === "info" && owner ? (
           <InfoPanel onBack={goBack} setNotice={setNotice} />
         ) : null}
+        {!loading && !error && !searching && panel === "gpaHistory" && owner ? (
+          <GpaHistoryPanel onBack={goBack} />
+        ) : null}
         {!loading && !error && !searching && !panel && viewer?.kind === "practice" ? (
           <section
             ref={sectionRef}
@@ -1386,10 +1390,8 @@ export function LibraryApp() {
               selectTab("practice");
             }}
             onSeeSubjects={() => selectTab("subjects")}
-            onSeeStudy={(pane) => {
-              setStudyPane(pane);
-              selectTab("study");
-            }}
+            onSeeStudy={() => selectTab("study")}
+            onSeeGpa={() => selectTab("gpa")}
             onAck={() =>
               run(async () => {
                 const result = await ackNotices();
@@ -1550,8 +1552,6 @@ export function LibraryApp() {
         ) : null}
         {idle && tab === "study" ? (
           <StudyHub
-            subjects={subjects}
-            initialPane={studyPane}
             onOpenDocument={(id) => {
               const file = subjects.flatMap((subject) => SECTIONS.flatMap((group) => subject.files[group.id]))
                 .find((item) => item.id === id);
@@ -1560,6 +1560,7 @@ export function LibraryApp() {
             }}
           />
         ) : null}
+        {idle && tab === "gpa" ? <GpaCalculatorTab /> : null}
         {idle && tab === "me" ? (
           <MeTab
             me={me}
@@ -1653,6 +1654,7 @@ function HomeTab({
   onSeeRanking,
   onSeeSubjects,
   onSeeStudy,
+  onSeeGpa,
   onAck,
 }: {
   me: Member | null;
@@ -1663,7 +1665,8 @@ function HomeTab({
   onOpenSubject: (id: string, section?: SectionId) => void;
   onSeeRanking: () => void;
   onSeeSubjects: () => void;
-  onSeeStudy: (pane: "assistant" | "history") => void;
+  onSeeStudy: () => void;
+  onSeeGpa: () => void;
   onAck: () => void;
 }) {
   const totalDocs = subjects.reduce((sum, item) => sum + countFiles(item), 0);
@@ -1706,12 +1709,12 @@ function HomeTab({
         <StatTile value={totalQuizzes} label="đề thực hành" tone="pink" />
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <button type="button" onClick={() => onSeeStudy("assistant")} className="group flex min-h-24 items-center gap-3 rounded-2xl border border-pink-deep bg-pink px-4 py-4 text-left transition-transform hover:-translate-y-0.5">
-          <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface text-accent"><Sparkles className="size-6" /></span>
-          <span className="min-w-0 flex-1"><span className="block font-extrabold">Hỏi Mochi AI</span><span className="mt-0.5 block text-xs text-muted">Giải thích bài học và hỏi theo tài liệu</span></span>
+        <button type="button" onClick={onSeeGpa} className="group flex min-h-24 items-center gap-3 rounded-2xl border border-pink-deep bg-pink px-4 py-4 text-left transition-transform hover:-translate-y-0.5">
+          <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface text-accent"><Calculator className="size-6" /></span>
+          <span className="min-w-0 flex-1"><span className="block font-extrabold">Tính GPA</span><span className="mt-0.5 block text-xs text-muted">Quy đổi điểm và theo dõi GPA</span></span>
           <ChevronRight className="size-5 shrink-0 text-accent" />
         </button>
-        <button type="button" onClick={() => onSeeStudy("history")} className="group flex min-h-24 items-center gap-3 rounded-2xl border border-line bg-blue px-4 py-4 text-left transition-transform hover:-translate-y-0.5">
+        <button type="button" onClick={onSeeStudy} className="group flex min-h-24 items-center gap-3 rounded-2xl border border-line bg-blue px-4 py-4 text-left transition-transform hover:-translate-y-0.5">
           <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface text-accent-2"><History className="size-6" /></span>
           <span className="min-w-0 flex-1"><span className="block font-extrabold">Lịch sử học tập</span><span className="mt-0.5 block text-xs text-muted">Xem lại tài liệu và điểm các lần làm đề</span></span>
           <ChevronRight className="size-5 shrink-0 text-accent-2" />
@@ -2184,6 +2187,10 @@ function MeTab({
               <ClipboardCheck aria-hidden="true" className="size-5 text-accent" />
               <span className="flex-1">Xét duyệt tài liệu</span>
               {badge(pendingReviews)}
+            </button>
+            <button type="button" className={rowClass} onClick={() => onOpenPanel("gpaHistory")}>
+              <Calculator aria-hidden="true" className="size-5 text-accent" />
+              <span className="flex-1">Lịch sử tính GPA</span>
             </button>
             <button type="button" className={rowClass} onClick={() => onOpenPanel("info")}>
               <Users aria-hidden="true" className="size-5 text-accent" />
