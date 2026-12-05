@@ -76,7 +76,7 @@ export function GpaCalculatorTab() {
           </div>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted">
-          Bảng điểm và kết quả được lưu theo tài khoản sau mỗi lần bấm Tính GPA. Chủ web có thể xem lịch sử này trong khu vực quản trị.
+          Bảng điểm và kết quả được lưu theo tài khoản sau mỗi lần bấm Tính GPA.
         </p>
         {notice ? (
           <p role="status" aria-live="polite" className="mt-2 text-xs font-semibold text-accent-2">
