@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tính GPA</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap">
+<style>
+:root{--bg:#f2f6fb;--card:#fff;--ink:#14263d;--mute:#5d6f86;--line:#cfdbeb;--blue:#2f6db5;--tint:#e4eefa;--ok:#12805c;--bad:#c2362b;--hbg:#5b9bd5;--hink:#0b1f38;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1623;--card:#172334;--ink:#e6eef9;--mute:#93a6bf;--line:#2a3b53;--blue:#6aa7ea;--tint:#1d3150;--ok:#4cc79a;--bad:#ff8277;--hbg:#1b3a63;--hink:#fff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1623;--card:#172334;--ink:#e6eef9;--mute:#93a6bf;--line:#2a3b53;--blue:#6aa7ea;--tint:#1d3150;--ok:#4cc79a;--bad:#ff8277;--hbg:#1b3a63;--hink:#fff;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:110px}
+header{background:var(--hbg);color:var(--hink);padding:20px 16px 16px}
+header h1{margin:0;font-size:22px;font-weight:700}
+header p{margin:4px 0 0;font-size:13px;opacity:.85}
+main{max-width:560px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+h2{margin:0 0 10px;font-size:15px;font-weight:700}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lbl{font-weight:500;margin-right:auto}
+.step button{width:38px;height:38px;border:1px solid var(--line);background:var(--tint);color:var(--blue);border-radius:8px;font-size:20px;font-weight:700;cursor:pointer}
+input{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;padding:0 8px;text-align:center}
+input:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+input.x{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--bg))}
+#n{width:56px;font-weight:700}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:6px;width:100%}
+.seg button{flex:1;height:40px;border:0;background:var(--card);color:var(--ink);font:inherit;font-weight:500;cursor:pointer;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--blue);color:#fff}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.g label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:3px}
+.o{margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap;font-size:13px;min-height:24px}
+.chip{background:var(--tint);color:var(--blue);border-radius:6px;padding:2px 8px;font-weight:500}
+.m{color:var(--mute)}
+.need{color:var(--ok);font-weight:500}
+.bad{color:var(--bad);font-weight:500}
+.big{font-size:32px;font-weight:700;line-height:1.1}
+#actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+#calculate{border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:8px;height:40px;padding:0 16px;font:inherit;font-weight:700;cursor:pointer;flex:1}
+#calculate:disabled{opacity:.6;cursor:wait}
+#reset{border:1px solid var(--line);background:none;color:var(--mute);border-radius:8px;height:40px;padding:0 12px;font:inherit;cursor:pointer;margin-top:0}
+#saveStatus{margin:8px 0 0;font-size:12px;color:var(--mute);min-height:18px}
+#reset.arm{border-color:var(--bad);color:var(--bad)}
+details{font-size:13px;color:var(--mute);padding:0 4px}
+summary{cursor:pointer;margin-bottom:6px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:2px solid var(--blue);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:16px;justify-content:center}
+#bar small{display:block;color:var(--mute);font-size:12px}
+#bar b{font-size:26px;line-height:1.1}
+</style>
+</head>
+<body>
+<header><h1>Tính GPA</h1><p>Nhập điểm hệ 10, web tự quy đổi theo bảng điểm chữ của trường. Dữ liệu chỉ được gửi lưu lịch sử khi bạn bấm “Tính GPA”; Owner có thể xem lịch sử này.</p></header>
+<main>
+<section class="card">
+  <div class="row"><span class="lbl">Số học phần</span>
+    <span class="row step"><button id="dec" aria-label="Giảm">−</button><input id="n" inputmode="numeric" aria-label="Số học phần"><button id="inc" aria-label="Tăng">+</button></span></div>
+  <div style="margin-top:14px"><span class="lbl">Mục tiêu AIM</span>
+    <div class="seg" id="seg"><button data-m="0">Tắt</button><button data-m="3.2">Giỏi</button><button data-m="3.6">Xuất sắc</button></div></div>
+  <div id="actions"><button id="calculate" type="button">Tính GPA</button><button id="reset" type="button">Xóa tất cả</button></div>
+  <p id="saveStatus" role="status" aria-live="polite">Nhập điểm rồi bấm “Tính GPA” để xem kết quả.</p>
+</section>
+<section class="card" id="aim" hidden></section>
+<div id="list"></div>
+<details><summary>Cách tính</summary>
+<p>Điểm HP = GK × %GK + CK × (100% − %GK), làm tròn 1 chữ số thập phân (giống cổng điểm của trường) rồi quy đổi: từ 9,5 là A+ (4,0); 8,5 là A (3,8); 8,0 là B+ (3,5); 7,0 là B (3,0); 6,5 là C+ (2,5); 5,5 là C (2,0); 5,0 là D+ (1,5); 4,0 là D (1,0); dưới 4,0 là F (0,0).</p>
+<p>GPA = Σ(điểm hệ 4 × tín chỉ) / Σ tín chỉ, làm tròn 2 chữ số. Dưới 2,8 là Trung bình; 2,8 đến 3,19 là Khá; 3,2 đến 3,59 là Giỏi; từ 3,6 là Xuất sắc.</p>
+<p>AIM: coi các học phần còn thiếu cùng đạt một mức điểm HP, rồi tìm mức thấp nhất để GPA làm tròn đạt mục tiêu. Nếu mục tiêu cần hơn 4,0 hệ 4 ở các môn còn lại, điểm hiển thị được tính theo 10 + (phần vượt − 4,0) × 2,5, nên luôn lớn hơn 10.</p></details>
+</main>
+<div id="bar"><div><small>GPA hệ 4</small><b id="gv">–</b></div><div><small>Xếp loại</small><b id="gc" style="font-size:18px">–</b></div><div id="gm" hidden><small>Điểm tối thiểu</small><b id="gs" style="font-size:20px"></b></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const F=n=>n.toFixed(2).replace('.',',');
+const r1=x=>Math.round((x+1e-9)*10)/10;
+const F1=n=>n.toFixed(1).replace('.',',');
+const r2=x=>Math.round((x+1e-9)*100)/100;
+const c2=x=>Math.ceil(x*100-1e-9)/100;
+const BANDS=[[9.5,4,'A+'],[8.5,3.8,'A'],[8,3.5,'B+'],[7,3,'B'],[6.5,2.5,'C+'],[5.5,2,'C'],[5,1.5,'D+'],[4,1,'D'],[0,0,'F']];
+const UP=[[1,4],[1.5,5],[2,5.5],[2.5,6.5],[3,7],[3.5,8],[3.8,8.5],[4,9.5]];
+const conv=s=>BANDS.find(b=>s>=b[0]-1e-9);
+const cls=g=>g>=3.6?'Xuất sắc':g>=3.2?'Giỏi':g>=2.8?'Khá':'Trung bình';
+function P(v,max){v=String(v==null?'':v).trim().replace(',','.');if(!v)return{k:'e'};if(!/^(\d+\.?\d*|\.\d+)$/.test(v))return{k:'b'};const n=parseFloat(v);return n>max?{k:'b'}:{k:'o',n}}
+const mk=()=>({tc:'',gk:'',ck:'',p:'40'});
+let S={n:5,mode:0,rows:[]};
+try{const t=JSON.parse(localStorage.getItem('gpa1'));if(t&&Array.isArray(t.rows))S=t}catch(e){}
+const save=()=>{try{localStorage.setItem('gpa1',JSON.stringify(S))}catch(e){}};
+function fit(){S.n=Math.max(1,Math.min(30,parseInt(S.n)||1));while(S.rows.length<S.n)S.rows.push(mk())}
+function clearResults(){
+  $('#gv').textContent='–';$('#gc').textContent='–';$('#aim').hidden=true;$('#gm').hidden=true;
+  document.querySelectorAll('#list input').forEach(el=>el.classList.remove('x'));
+  document.querySelectorAll('#list .o').forEach(el=>el.innerHTML='<span class="m">Bấm “Tính GPA” để xem kết quả</span>');
+}
+function build(){
+  fit();$('#n').value=S.n;const L=$('#list');L.innerHTML='';
+  for(let i=0;i<S.n;i++){
+    const d=document.createElement('div');d.className='card';
+    d.innerHTML='<h2>Học phần '+(i+1)+'</h2><div class="g">'+[['tc','Tín chỉ'],['gk','GK'],['ck','CK'],['p','%GK']].map(([k,l])=>'<label>'+l+'<input data-i="'+i+'" data-k="'+k+'" inputmode="decimal" autocomplete="off"></label>').join('')+'</div><div class="o"></div>';
+    d.querySelectorAll('input').forEach(el=>el.value=S.rows[i][el.dataset.k]);
+    L.appendChild(d);
+  }
+  document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',String(parseFloat(b.dataset.m)===S.mode)));
+  clearResults();
+}
+function need(m,s){
+  const{gk,ck,pr}=m;if(pr===null)return'<span class="m">Nhập %GK để tính</span>';
+  let f,v;
+  const t=s-0.05;if(pr===1){f='GK';v=t}else if(pr===0){f='CK';v=t}
+  else if(gk.k==='o'){f='CK';v=(t-gk.n*pr)/(1-pr)}
+  else if(ck.k==='o'){f='GK';v=(t-ck.n*(1-pr))/pr}
+  else{f='HP';v=s}
+  v=c2(Math.max(0,v));const over=v>10+1e-9;
+  return'<span class="'+(over?'bad':'need')+'">Cần tối thiểu '+f+' '+F(v)+(over?' (vượt 10)':'')+'</span>';
+}
+function calc(){
+  const ins=document.querySelectorAll('#list input'),outs=[],miss=[];
+  let K=0,Kc=0,T=0,M=0,done=0;
+  for(let i=0;i<S.n;i++){
+    const r=S.rows[i],tc=P(r.tc,60),gk=P(r.gk,10),ck=P(r.ck,10),p=P(r.p,100),o={tc,gk,ck,p};
+    ['tc','gk','ck','p'].forEach((k,j)=>ins[i*4+j].classList.toggle('x',o[k].k==='b'));
+    if(tc.k!=='o'||tc.n<=0){outs[i]='<span class="m">Nhập số tín chỉ để tính</span>';continue}
+    const w=tc.n,pr=p.k==='o'?p.n/100:null;T+=w;let hp=null;
+    if(pr!==null){if(gk.k==='o'&&ck.k==='o')hp=gk.n*pr+ck.n*(1-pr);else if(pr===1&&gk.k==='o')hp=gk.n;else if(pr===0&&ck.k==='o')hp=ck.n}
+    if(hp!==null){hp=r1(hp);const b=conv(hp);K+=b[1]*w;Kc+=w;done++;outs[i]='<span class="chip">HP '+F1(hp)+'</span><span class="chip">'+b[2]+'</span><span class="chip">Hệ 4: '+F(b[1])+'</span>'}
+    else{M+=w;miss.push({i,gk,ck,pr});outs[i]='<span class="m">Chưa đủ điểm</span>'}
+  }
+  const g=Kc>0?r2(K/Kc):null;
+  $('#gv').textContent=g===null?'–':F(g);$('#gc').textContent=g===null?'–':cls(g);
+  const A=$('#aim'),gm=$('#gm');gm.hidden=true;
+  if(!S.mode){A.hidden=true}else{
+    A.hidden=false;const tg=S.mode;
+    let h='<h2>Mục tiêu '+(tg===3.6?'Xuất sắc':'Giỏi')+' (GPA từ '+F(tg)+')</h2>';
+    if(T===0)h+='<p class="m" style="margin:0">Nhập số tín chỉ của các học phần để bắt đầu.</p>';
+    else if(!miss.length){const f=r2(K/T);h+='<p style="margin:0">Đã đủ điểm: GPA '+F(f)+', '+(f>=tg-1e-9?'đạt':'chưa đạt')+' mục tiêu.</p>'}
+    else{
+      const x=((tg-0.005)*T-K)/M;let s;
+      if(x<=1e-9)s=0;else if(x>4+1e-9)s=10+(x-4)*2.5;else s=UP.find(u=>u[0]>=x-1e-9)[1];
+      s=c2(s);const imp=s>10+1e-9;
+      h+='<div class="big '+(imp?'bad':'need')+'">'+F(s)+'</div><p style="margin:6px 0 0">'+
+        (imp?'<span class="bad">Không thể đạt:</span> dù các môn còn lại được 10,00 vẫn chưa đủ. Điểm trên là mức cần tính theo thang mở rộng.'
+        :x<=1e-9?'Đã chắc chắn đạt mục tiêu, kể cả khi các môn còn lại 0 điểm.'
+        :'Mỗi học phần còn thiếu cần tối thiểu '+F(s)+' điểm hệ 10 ('+conv(s)[2]+').')+'</p>';
+      miss.forEach(m=>{outs[m.i]+=need(m,s)});
+      $('#gs').textContent=F(s);$('#gs').className=imp?'bad':'need';gm.hidden=false;
+    }
+    A.innerHTML=h;
+  }
+  document.querySelectorAll('#list .o').forEach((el,i)=>el.innerHTML=outs[i]||'');
+}
+$('#calculate').onclick=()=>{
+  const hasInput=S.rows.slice(0,S.n).some(r=>r.tc.trim()||r.gk.trim()||r.ck.trim());
+  if(!hasInput){$('#saveStatus').textContent='Hãy nhập ít nhất một thông tin điểm hoặc tín chỉ.';return}
+  calc();
+  const invalid=[...document.querySelectorAll('#list input')].some(el=>el.classList.contains('x'));
+  if(invalid){$('#saveStatus').textContent='Có ô nhập không hợp lệ. Hãy kiểm tra các ô được đánh dấu đỏ.';return}
+  $('#saveStatus').textContent=window.parent===window?'Đã tính xong. Mở công cụ trong website và đăng nhập để lưu lịch sử.':'Đang lưu kết quả vào lịch sử tài khoản…';
+  if(window.parent!==window){
+    window.parent.postMessage({source:'gpa-calculator',type:'calculated',payload:{courses:S.rows.slice(0,S.n).map(r=>({tc:r.tc,gk:r.gk,ck:r.ck,p:r.p})),aimMode:S.mode}},window.location.origin);
+  }
+};
+window.addEventListener('message',e=>{
+  if(e.source!==window.parent||e.origin!==window.location.origin||!e.data||e.data.source!=='gpa-host'||e.data.type!=='saved')return;
+  $('#saveStatus').textContent=e.data.ok?(e.data.message||'Đã lưu lịch sử tính GPA vào tài khoản của bạn.'):(e.data.message||'Không lưu được lịch sử GPA. Vui lòng thử lại.');
+});
+$('#list').addEventListener('input',e=>{const el=e.target;if(!el.dataset.k)return;S.rows[+el.dataset.i][el.dataset.k]=el.value;save();clearResults();$('#saveStatus').textContent='Có thay đổi chưa tính. Bấm “Tính GPA” để cập nhật kết quả.'});
+$('#n').addEventListener('change',e=>{S.n=parseInt(e.target.value)||1;save();build();$('#saveStatus').textContent='Đã thay đổi số học phần. Bấm “Tính GPA” để cập nhật.'});
+$('#dec').onclick=()=>{S.n=Math.max(1,S.n-1);save();build();$('#saveStatus').textContent='Đã thay đổi số học phần. Bấm “Tính GPA” để cập nhật.'};
+$('#inc').onclick=()=>{S.n=Math.min(30,S.n+1);save();build();$('#saveStatus').textContent='Đã thay đổi số học phần. Bấm “Tính GPA” để cập nhật.'};
+$('#seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.mode=parseFloat(b.dataset.m);save();build();$('#saveStatus').textContent='Đã thay đổi mục tiêu AIM. Bấm “Tính GPA” để cập nhật.'});
+let tm;$('#reset').onclick=function(){
+  if(!this.classList.contains('arm')){this.classList.add('arm');this.textContent='Bấm lại để xóa';tm=setTimeout(()=>{this.classList.remove('arm');this.textContent='Xóa tất cả'},3000);return}
+  clearTimeout(tm);this.classList.remove('arm');this.textContent='Xóa tất cả';S={n:5,mode:0,rows:[]};save();build();$('#saveStatus').textContent='Đã xóa tất cả. Bạn có thể bắt đầu một lần tính mới.';
+};
+build();
+$('#saveStatus').textContent='Nhập điểm rồi bấm “Tính GPA” để xem kết quả.';
+</script>
+</body>
+</html>
