@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -16,6 +17,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Calculator,
+  CalendarDays,
   Download,
   FolderOpen,
   History,
@@ -39,12 +41,13 @@ import { signOut } from "@/lib/auth/client";
 import { hasGateSessionMarker } from "@/lib/auth/gate-session-marker";
 import { LIBRARY_NOTICE_KEY } from "@/components/library/auth-screen";
 import { LeaderboardList } from "@/components/library/leaderboard";
-import { SpiritSection } from "@/components/spirit-garden";
-import { PixelLoadingScreen, PixelWorld } from "@/components/pixel-world";
+import { PixelLoadingScreen } from "@/components/pixel-world";
 import { WordQuizTab } from "@/components/library/word-quiz-tab";
 import { StudyRoom } from "@/components/library/study-room";
 import { roomPoll } from "@/lib/library/room-api";
 import { StudyHub } from "@/components/library/study-hub";
+import { BossArena, SemesterStudio } from "@/components/library/mochi-extras";
+import { ExamCalendar, LearningDashboard, MochiWorldGame, GpaUpgrade, AdminCenter } from "@/components/library/mochi-learning";
 import { GpaCalculatorTab } from "@/components/library/gpa-calculator-tab";
 import { GpaHistoryPanel } from "@/components/library/gpa-history-panel";
 import { OfficePreview, officeKind } from "@/components/library/office-preview";
@@ -57,6 +60,7 @@ import {
   SkeletonList,
   Switch,
   ThemePicker,
+  ThemeQuickToggle,
   kindLabel,
   type TabId,
 } from "@/components/library/ui";
@@ -130,7 +134,7 @@ type Viewer =
   | { kind: "practice"; id: string; name: string; html: string }
   | { kind: "file"; id: string; name: string; url: string; mime: string };
 
-type Panel = "users" | "share" | "review" | "info" | "gpaHistory";
+type Panel = "admin" | "users" | "share" | "review" | "info" | "gpaHistory";
 
 type SearchHit = { key: string; title: string; meta: string; icon: ReactNode; open: () => void };
 
@@ -388,6 +392,9 @@ export function LibraryApp() {
   }, [me, tab]);
   const [practiceView, setPracticeView] = useState<"quizzes" | "rank">("quizzes");
   const [rankVersion, setRankVersion] = useState(0);
+  const [worldVersion, setWorldVersion] = useState(0);
+  const [gpaVersion, setGpaVersion] = useState(0);
+  const onGpaSaved = useCallback(() => setGpaVersion(v => v + 1), []);
   const [subjectId, setSubjectId] = useState<string | null>(null);
   const [section, setSection] = useState<SectionId>("theory");
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -1201,20 +1208,22 @@ export function LibraryApp() {
   const dots: Partial<Record<TabId, string>> = !owner && newTotal > 0 ? { subjects: `${newTotal} tài liệu mới` } : {};
 
   return (
-    <div className="min-h-screen bg-bg text-fg">
+    <div className="mochi-app-shell min-h-screen bg-bg text-fg">
+      <a className="mochi-skip" href="#mochi-main">Đến nội dung chính</a>
       <header className="site-header border-b border-line bg-pink">
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 pt-4 pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <button type="button" className="flex items-center gap-3 text-left" onClick={() => selectTab("home")}>
+        <div className="mochi-header-inner mx-auto flex max-w-5xl flex-col gap-3 px-4 pt-4 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <button type="button" className="mochi-header-brand flex items-center gap-3 text-left" onClick={() => selectTab("home")}>
             <span className="brand-mark grid size-12 shrink-0 place-items-center rounded-2xl bg-surface text-accent">
               <img aria-hidden="true" className="brand-animal" src="/mascots/pixel-night-cat.svg" alt="" />
               <span className="brand-spark" aria-hidden="true">✦</span>
             </span>
             <span>
-              <span className="block text-lg leading-tight font-extrabold tracking-tight text-accent">Mochi Library <span aria-hidden="true">✿</span></span>
-              <span className="block text-xs font-medium text-muted">Góc nhỏ học tập & sáng tạo · {me ? me.displayName : "Đang tải"}</span>
+              <span className="block text-lg leading-tight font-extrabold tracking-tight text-accent">Mochi Library</span>
+              <span className="block text-xs font-medium text-muted">{me ? me.displayName : "Đang tải"} · {owner ? "Owner" : "Không gian học tập"}</span>
             </span>
           </button>
-          <label className="relative block">
+          <div className="mochi-header-actions">
+          <label className="mochi-header-search relative block">
             <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
             <input
               value={query}
@@ -1229,9 +1238,11 @@ export function LibraryApp() {
               className="h-12 w-full rounded-full border border-pink-deep bg-surface pr-4 pl-10"
             />
           </label>
+          <ThemeQuickToggle />
+          </div>
         </div>
       </header>
-      <main className="has-bottom-nav page-shell mx-auto w-full max-w-5xl px-4 py-6 sm:py-8">
+      <main id="mochi-main" className="has-bottom-nav page-shell mochi-content mx-auto w-full max-w-5xl px-4 py-6 sm:py-8">
         {loading ? <PixelLoadingScreen /> : null}
         {error ? <p className="rounded-2xl bg-danger-bg px-4 py-3 text-sm text-danger">{error}</p> : null}
         {notice ? (
@@ -1271,6 +1282,9 @@ export function LibraryApp() {
             onClearRecent={clearRecent}
             onClose={leaveSearch}
           />
+        ) : null}
+        {!loading && !error && !searching && panel === "admin" && owner ? (
+          <AdminCenter onExams={() => { selectTab("exams"); setPanel(null); }} onUsers={() => openPanel("users")} onReview={() => openPanel("review")} onGpa={() => openPanel("gpaHistory")} onSubjects={() => { selectTab("subjects"); setPanel(null); setSubjectId(null); }} />
         ) : null}
         {!loading && !error && !searching && panel === "users" && owner ? (
           <PeoplePanel busy={busy} onBack={goBack} onChanged={reload} setNotice={setNotice} run={run} />
@@ -1377,9 +1391,11 @@ export function LibraryApp() {
             }}
           />
         ) : null}
+        {idle && tab === "home" && me ? (
+          <LearningDashboard name={me.displayName} owner={Boolean(owner)} files={subjects.flatMap(s => SECTIONS.flatMap(g => s.files[g.id]))} onOpen={openFile} onExams={() => selectTab("exams")} onWorld={() => selectTab("world")} onStudy={() => selectTab("study")} onAdmin={() => openPanel("admin")} />
+        ) : null}
         {idle && tab === "home" ? (
           <HomeTab
-            me={me}
             subjects={subjects}
             notices={notices}
             busy={busy}
@@ -1560,7 +1576,9 @@ export function LibraryApp() {
             }}
           />
         ) : null}
-        {idle && tab === "gpa" ? <GpaCalculatorTab /> : null}
+        {idle && tab === "exams" && me ? <ExamCalendar owner={Boolean(owner)} subjects={subjects} /> : null}
+        {idle && tab === "world" && me ? <><MochiWorldGame displayName={me.displayName} version={worldVersion} /><div className="mt-6 space-y-5"><BossArena owner={Boolean(owner)} subjects={subjects} onReward={() => setWorldVersion(v => v + 1)} /></div></> : null}
+        {idle && tab === "gpa" ? <div className="space-y-6"><div className="mochi-actions"><a className="mochi-primary" href="#gpa-calculator">Mở bảng tính GPA gốc</a><a className="mochi-secondary" href="#gpa-semesters">Quản lý học kỳ</a></div><GpaUpgrade version={gpaVersion} /><div id="gpa-semesters" className="scroll-mt-4"><SemesterStudio /></div><div id="gpa-calculator" className="scroll-mt-4"><GpaCalculatorTab onSaved={onGpaSaved} /></div></div> : null}
         {idle && tab === "me" ? (
           <MeTab
             me={me}
@@ -1570,6 +1588,7 @@ export function LibraryApp() {
             resetRequests={resetRequests}
             submissions={mySubmissions}
             onOpenPanel={openPanel}
+            onExams={() => selectTab("exams")}
             onToggleAnonymous={toggleAnonymous}
             onSaveNickname={saveNickname}
             favoriteItems={favoriteItems}
@@ -1645,7 +1664,6 @@ function StatTile({ value, label, tone }: { value: number | string; label: strin
 }
 
 function HomeTab({
-  me,
   subjects,
   notices,
   busy,
@@ -1657,7 +1675,6 @@ function HomeTab({
   onSeeGpa,
   onAck,
 }: {
-  me: Member | null;
   subjects: Subject[];
   notices: LibraryNotice[];
   busy: boolean;
@@ -1683,8 +1700,7 @@ function HomeTab({
   }, [subjects]);
 
   return (
-    <section className="home-dashboard space-y-7">
-      <PixelWorld displayName={me?.displayName ?? "Nhà thám hiểm"} />
+    <section className="home-dashboard space-y-7 mt-6">
       {notices.length ? (
         <div role="status" className="rounded-2xl border border-pink-deep bg-pink px-4 py-3">
           <p className="font-semibold">Thông báo</p>
@@ -1720,7 +1736,6 @@ function HomeTab({
           <ChevronRight className="size-5 shrink-0 text-accent-2" />
         </button>
       </div>
-      <SpiritSection />
       <div className="dashboard-section">
         <SectionTitle>Mới thêm <span aria-hidden="true">🌷</span></SectionTitle>
         {recent.length ? (
@@ -1794,9 +1809,9 @@ function SubjectsTab({
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   return (
-    <section>
+    <section className="mochi-subjects">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Môn học</h1>
+        <div><p className="mochi-eyebrow">THƯ VIỆN TRI THỨC</p><h1 className="text-2xl font-semibold">Môn học</h1><p className="text-sm text-muted mt-1">Khám phá tài liệu và đề ôn tập theo môn.</p></div>
         {owner ? (
           <button
             type="button"
@@ -1834,13 +1849,13 @@ function SubjectsTab({
         </form>
       ) : null}
       {subjects.length ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="mochi-subject-grid grid grid-cols-1 gap-3 sm:grid-cols-2">
           {subjects.map((item, index) => (
             <button
               key={item.id}
               type="button"
               onClick={() => onOpen(item.id)}
-              className={`flex min-h-24 items-center gap-3 rounded-2xl px-4 py-4 text-left ${index % 2 === 0 ? "bg-pink" : "bg-blue"}`}
+              className={`mochi-subject-tile flex min-h-24 items-center gap-3 rounded-2xl px-4 py-4 text-left ${index % 2 === 0 ? "bg-pink" : "bg-blue"}`}
             >
               <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface text-accent">
                 <img
@@ -1853,7 +1868,7 @@ function SubjectsTab({
                     "/mascots/pixel-dragon.svg",
                     "/mascots/pixel-unicorn.svg",
                     "/mascots/pixel-lion.svg",
-                    "/mascots/pixel-pig.gif",
+                    "/mochi-art/pig-thumb.webp",
                     "/mascots/pixel-capybara.svg",
                     "/mascots/pixel-axolotl.svg",
                     "/mascots/pixel-corgi.svg",
@@ -2058,6 +2073,7 @@ function MeTab({
   resetRequests,
   submissions,
   onOpenPanel,
+  onExams,
   onToggleAnonymous,
   onSaveNickname,
   favoriteItems,
@@ -2072,6 +2088,7 @@ function MeTab({
   resetRequests: number;
   submissions: MySubmission[];
   onOpenPanel: (panel: Panel) => void;
+  onExams: () => void;
   onToggleAnonymous: (next: boolean) => void;
   onSaveNickname: (nickname: string) => void;
   favoriteItems: FavoriteItem[];
@@ -2180,9 +2197,11 @@ function MeTab({
       </div>
 
       <div className="space-y-2">
+        <button type="button" className={rowClass} onClick={onExams}><CalendarDays className="size-5 text-accent"/><span className="flex-1">Lịch thi{owner ? " · Quản lý" : ""}</span></button>
         {owner ? (
           <>
             <h2 className="font-semibold">Quản lý</h2>
+            <button type="button" className={rowClass} onClick={() => onOpenPanel("admin")}><Shield className="size-5 text-accent"/><span className="flex-1">Trung tâm quản trị</span></button>
             <button type="button" className={rowClass} onClick={() => onOpenPanel("review")}>
               <ClipboardCheck aria-hidden="true" className="size-5 text-accent" />
               <span className="flex-1">Xét duyệt tài liệu</span>

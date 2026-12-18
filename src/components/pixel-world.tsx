@@ -94,7 +94,7 @@ function getActiveSpirit(): string {
   }
 }
 
-export function PixelWorld({ displayName }: { displayName: string }) {
+export function PixelWorld({ displayName, companionId, onChooseCompanion }: { displayName: string; companionId?: string; onChooseCompanion?: (id: string) => void }) {
   const [prefs, setPrefs] = useState<WorldPrefs>(defaults);
   const [selected, setSelected] = useState(spirits[0].id);
   const [pets, setPets] = useState(0);
@@ -129,7 +129,7 @@ export function PixelWorld({ displayName }: { displayName: string }) {
 
   const phase = getPhase(clock, prefs.theme);
   const isNight = phase === "night";
-  const spirit = useMemo(() => spirits.find((item) => item.id === selected) ?? spirits[0], [selected]);
+  const spirit = useMemo(() => spirits.find((item) => item.id === (companionId ?? selected)) ?? spirits[0], [selected, companionId]);
   const profile = getSpiritProfile(spirit);
   const habitat = habitats.find((item) => item.id === prefs.habitat) ?? habitats[0];
   const decor = decorations.find((item) => item.id === prefs.decor) ?? decorations[0];
@@ -150,6 +150,7 @@ export function PixelWorld({ displayName }: { displayName: string }) {
   function chooseSpirit(id: string) {
     const next = spirits.find((item) => item.id === id);
     if (!next) return;
+    if (onChooseCompanion) { onChooseCompanion(id); return; }
     setSelected(id);
     try {
       localStorage.setItem(SPIRIT_KEY, id);
@@ -287,7 +288,7 @@ export function PixelWorld({ displayName }: { displayName: string }) {
             {spirits.map((item: Spirit) => {
               const itemProfile = getSpiritProfile(item);
               return (
-                <button type="button" key={item.id} className={selected === item.id ? "is-selected" : ""} onClick={() => chooseSpirit(item.id)} aria-pressed={selected === item.id}>
+                <button type="button" key={item.id} className={(companionId ?? selected) === item.id ? "is-selected" : ""} onClick={() => chooseSpirit(item.id)} aria-pressed={(companionId ?? selected) === item.id}>
                   <img src={item.src} alt="" loading="lazy" />
                   <span>{item.name}</span>
                   <small>{itemProfile.personality}</small>

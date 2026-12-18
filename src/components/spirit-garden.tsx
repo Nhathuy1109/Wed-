@@ -55,7 +55,7 @@ function readHabitat() {
   }
 }
 
-export function SpiritGarden({ compact = false }: { compact?: boolean }) {
+export function SpiritGarden({ compact = false, companionId, onChooseCompanion }: { compact?: boolean; companionId?: string; onChooseCompanion?: (id:string)=>void }) {
   const [group, setGroup] = useState<SpiritGroup | "all">("all");
   const [chosenId, setChosenId] = useState(spirits[0].id);
   const [habitat, setHabitat] = useState("forest");
@@ -93,6 +93,7 @@ export function SpiritGarden({ compact = false }: { compact?: boolean }) {
   function choose(id: string) {
     const next = spirits.find((spirit) => spirit.id === id);
     if (!next) return;
+    if (onChooseCompanion) { onChooseCompanion(id); return; }
     setChosenId(id);
     try {
       localStorage.setItem(SPIRIT_KEY, id);
@@ -109,7 +110,7 @@ export function SpiritGarden({ compact = false }: { compact?: boolean }) {
     setMessage(`${chosen.name} rất vui khi được bạn quan tâm. ♡`);
   }
 
-  const chosen = spirits.find((spirit) => spirit.id === chosenId) ?? spirits[0];
+  const chosen = spirits.find((spirit) => spirit.id === (companionId ?? chosenId)) ?? spirits[0];
   const profile = getSpiritProfile(chosen);
   const visible = spirits.filter((spirit) => group === "all" || spirit.group === group);
 
@@ -195,7 +196,7 @@ export function SpiritGarden({ compact = false }: { compact?: boolean }) {
 const COLLAPSE_KEY = "linh-thu-thu-gon";
 
 /** Khu "Linh thú đồng hành" có nút thu gọn / mở rộng. */
-export function SpiritSection() {
+export function SpiritSection({companionId,onChooseCompanion}: {companionId?:string;onChooseCompanion?:(id:string)=>void} = {}) {
   const [open, setOpen] = useState(true);
 
   useEffect(() => {
@@ -234,7 +235,7 @@ export function SpiritSection() {
           {open ? "Thu gọn" : "Mở rộng"}
         </button>
       </div>
-      {open ? <div id="creature-gallery-body"><SpiritGarden compact /></div> : null}
+      {open ? <div id="creature-gallery-body"><SpiritGarden compact companionId={companionId} onChooseCompanion={onChooseCompanion} /></div> : null}
     </section>
   );
 }

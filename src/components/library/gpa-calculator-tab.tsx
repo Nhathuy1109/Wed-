@@ -8,7 +8,7 @@ type CalculatorMessage = {
   payload?: { courses?: unknown; aimMode?: unknown };
 };
 
-export function GpaCalculatorTab() {
+export function GpaCalculatorTab({onSaved}: {onSaved?:()=>void} = {}) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -38,6 +38,7 @@ export function GpaCalculatorTab() {
               : `Đã lưu GPA ${result.data.gpa.toFixed(2).replace(".", ",")} vào lịch sử tài khoản.`
             : result.message;
           setNotice(message);
+          if (result.ok) onSaved?.();
           frameRef.current?.contentWindow?.postMessage(
             { source: "gpa-host", type: "saved", ok: result.ok, message },
             window.location.origin,
@@ -61,7 +62,7 @@ export function GpaCalculatorTab() {
       alive = false;
       window.removeEventListener("message", onMessage);
     };
-  }, []);
+  }, [onSaved]);
 
   return (
     <section className="space-y-3">

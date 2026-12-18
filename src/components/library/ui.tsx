@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
   ClipboardList,
   Calculator,
+  CalendarDays,
+  Sparkles,
   History,
   File,
   FileArchive,
@@ -16,6 +18,8 @@ import {
   Presentation,
   Sun,
   PawPrint,
+  Ellipsis,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { fileKind, type FileKind } from "@/lib/library/ids";
@@ -24,17 +28,19 @@ import { setThemePref, useThemePref, type ThemePref } from "@/lib/theme";
 
 /* ---------- Thanh điều hướng dưới ---------- */
 
-export type TabId = "home" | "subjects" | "practice" | "wordquiz" | "room" | "study" | "gpa" | "me";
+export type TabId = "home" | "subjects" | "practice" | "wordquiz" | "room" | "study" | "gpa" | "me" | "exams" | "world";
 
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "home", label: "Trang chủ", icon: House },
-  { id: "subjects", label: "Môn", icon: BookOpen },
+  { id: "subjects", label: "Môn học", icon: BookOpen },
   { id: "practice", label: "Ôn tập", icon: ClipboardList },
-  { id: "wordquiz", label: "Word→TN", icon: FilePenLine },
+  { id: "exams", label: "Lịch thi", icon: CalendarDays },
+  { id: "world", label: "Thế giới", icon: Sparkles },
+  { id: "wordquiz", label: "Tạo trắc nghiệm", icon: FilePenLine },
   { id: "room", label: "Ôn chung", icon: Users },
   { id: "study", label: "Lịch sử", icon: History },
   { id: "gpa", label: "Tính GPA", icon: Calculator },
-  { id: "me", label: "Tôi", icon: PawPrint },
+  { id: "me", label: "Cá nhân", icon: PawPrint },
 ];
 
 export function BottomNav({
@@ -49,52 +55,47 @@ export function BottomNav({
   dots?: Partial<Record<TabId, string>>;
   onChange: (tab: TabId) => void;
 }) {
-  return (
-    <nav
-      aria-label="Điều hướng chính"
-      className="bottom-nav fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur"
-    >
-      <ul className="mx-auto flex max-w-xl items-stretch justify-around px-2 pt-1.5 pb-1.5">
-        {TABS.map((tab) => {
-          const current = tab.id === active;
-          const count = badges?.[tab.id] ?? 0;
-          const dotLabel = dots?.[tab.id];
-          const Icon = tab.icon;
-          return (
-            <li key={tab.id} className="flex-1">
-              <button
-                type="button"
-                aria-current={current ? "page" : undefined}
-                onClick={() => onChange(tab.id)}
-                className={`relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-2xl text-[9px] leading-3 font-semibold whitespace-nowrap transition-colors ${
-                  current ? "bg-pink text-accent" : "text-muted"
-                }`}
-              >
-                <span className="relative">
-                  <Icon aria-hidden="true" className="size-6" strokeWidth={current ? 2.4 : 1.8} />
-                  {count > 0 ? (
-                    <span
-                      aria-label={`${count} mục cần xử lý`}
-                      className="absolute -top-1.5 -right-2.5 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] leading-4 font-bold text-on-accent"
-                    >
-                      {count > 9 ? "9+" : count}
-                    </span>
-                  ) : dotLabel ? (
-                    <span
-                      role="img"
-                      aria-label={dotLabel}
-                      className="absolute -top-0.5 -right-1.5 size-2.5 rounded-full border-2 border-surface bg-accent"
-                    />
-                  ) : null}
-                </span>
-                {tab.label}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const morePanelRef = useRef<HTMLDivElement>(null);
+  const primary = new Set<TabId>(["home", "subjects", "practice", "exams", "world"]);
+  const moreActive = !primary.has(active);
+  const moreTabs = TABS.filter(tab => !primary.has(tab.id));
+  const moreCount = moreTabs.reduce((sum, tab) => sum + (badges?.[tab.id] ?? 0), 0);
+  useEffect(() => { setMoreOpen(false); }, [active]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    morePanelRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setMoreOpen(false); moreRef.current?.focus(); }
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [moreOpen]);
+  function renderTab(tab: typeof TABS[number], extra = "") {
+    const current = tab.id === active;
+    const count = badges?.[tab.id] ?? 0;
+    const dotLabel = dots?.[tab.id];
+    const Icon = tab.icon;
+    return <li key={tab.id} className={extra}>
+      <button type="button" aria-current={current ? "page" : undefined}
+        className={`mochi-nav-link ${current ? "is-current" : ""}`}
+        onClick={() => { setMoreOpen(false); onChange(tab.id); }}>
+        <span className="mochi-nav-symbol"><Icon aria-hidden="true" strokeWidth={current ? 2.2 : 1.8}/>
+          {count > 0 ? <span className="mochi-nav-badge" aria-label={`${count} mục cần xử lý`}>{count > 9 ? "9+" : count}</span> : dotLabel ? <span className="mochi-nav-dot" role="img" aria-label={dotLabel}/> : null}
+        </span><span>{tab.label}</span>
+      </button></li>;
+  }
+  return <nav aria-label="Điều hướng chính" className="bottom-nav mochi-navigation">
+    <div className="mochi-side-brand"><img src="/favicon.svg" alt=""/><div><strong>Mochi Library</strong><small>LEARNING JOURNEY</small></div></div>
+    <div className="mochi-nav-label">KHÔNG GIAN HỌC</div>
+    <ul className="mochi-nav-list">{TABS.slice(0,5).map(tab => renderTab(tab, primary.has(tab.id) ? "mobile-primary" : "desktop-only"))}</ul>
+    <div className="mochi-nav-label">CÔNG CỤ & CÁ NHÂN</div>
+    <ul className="mochi-nav-list mochi-nav-tools">{TABS.slice(5).map(tab => renderTab(tab, "desktop-only"))}</ul>
+    <div className="mochi-side-footer"><img src="/mascots/pixel-night-cat.svg" alt=""/><div><strong>Góc nhỏ tri thức</strong><small>Mỗi ngày một bước tiến.</small></div></div>
+    <button type="button" ref={moreRef} className={`mochi-more-button mochi-nav-link ${moreActive ? "is-current" : ""}`} aria-expanded={moreOpen} aria-controls="mochi-more-panel" onClick={() => setMoreOpen(v => !v)}><span className="mochi-nav-symbol"><Ellipsis aria-hidden="true"/>{moreCount > 0 && <span className="mochi-nav-badge">{moreCount > 9 ? "9+" : moreCount}</span>}</span><span>Thêm</span></button>
+    {moreOpen && <><button type="button" className="mochi-more-backdrop" aria-label="Đóng menu" tabIndex={-1} onClick={() => {setMoreOpen(false);moreRef.current?.focus();}}/><div id="mochi-more-panel" className="mochi-more-panel" ref={morePanelRef}><div className="mochi-more-heading"><strong>Công cụ học tập</strong><button type="button" aria-label="Đóng menu" onClick={() => {setMoreOpen(false);moreRef.current?.focus();}}><X size={20}/></button></div><ul>{moreTabs.map(tab => renderTab(tab))}</ul></div></>}
+  </nav>;
 }
 
 /* ---------- Khung chờ ---------- */
@@ -262,6 +263,13 @@ const THEME_OPTIONS: { id: ThemePref; label: string; icon: LucideIcon }[] = [
   { id: "light", label: "Sáng", icon: Sun },
   { id: "dark", label: "Tối", icon: Moon },
 ];
+
+/** Nút chuyển nhanh sáng/tối; chế độ Theo máy vẫn có trong trang Cá nhân. */
+export function ThemeQuickToggle() {
+  const pref = useThemePref();
+  const Icon = pref === "dark" ? Sun : Moon;
+  return <button type="button" className="mochi-theme-toggle" aria-label="Chuyển giao diện sáng hoặc tối" title="Chuyển sáng / tối" onClick={() => setThemePref(document.documentElement.dataset.theme === "dark" ? "light" : "dark")}><Icon size={20} aria-hidden="true"/></button>;
+}
 
 export function ThemePicker() {
   const pref = useThemePref();

@@ -1,3 +1,5 @@
+import { addDays, validDay, vietnamDay, planDays, TASKS, SHOP, type Exam, type ExamPlan, type Learning, type Wallet, type AdminOverview, gradeBoss, type Boss, type BossQuestion, type Semester } from "@/lib/library/mochi";
+import { spirits } from "@/lib/spirits";
 import { createServerFn } from "@tanstack/react-start";
 import { hashPassword } from "better-auth/crypto";
 import { getSql } from "@/lib/db";
@@ -1828,3 +1830,154 @@ export const revealUserPassword = createServerFn({ method: "POST" })
     if (r.status === "none") return fail("Chưa có bản lưu: tài khoản này tạo trước khi bật tính năng. Hãy đặt lại mật khẩu cho họ.");
     return { ok: true, data: r.password ?? "" };
   });
+
+// Mochi 2.0: all actions use the same authenticated profile and role checks as the library.
+export const listExams = createServerFn({method:'GET'}).middleware([authMiddleware]).handler(async ({context}):Promise<Ok<{exams:Exam[];plans:ExamPlan[]}>|Err>=>{
+  const access=await requireMember(context.userId); if(!access.ok)return access;
+  const sql=await getSql();
+  const exams=await sql<Exam>`select id,title,subject_id as "subjectId",exam_date::text as date,exam_time as time,duration,location,note from exam_schedule order by exam_date,exam_time,id`;
+  const plans=await sql<ExamPlan>`select exam_id as "examId",chapters,minutes,start_date::text as "startDate",completed from exam_plans where user_id=${access.profile.user_id}`;
+  return {ok:true,data:{exams,plans}};
+});
+export const saveExam = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>{
+  const x=(input??{}) as Partial<Exam>; const text=(v:unknown)=>typeof v==='string'?v.trim():'';
+  return {id:text(x.id),title:text(x.title),subjectId:text(x.subjectId),date:text(x.date),time:text(x.time),duration:Number(x.duration),location:text(x.location),note:text(x.note)};
+}).handler(async ({context,data}):Promise<Ok<null>|Err>=>{
+  const access=await requireMember(context.userId); if(!requireOwner(access))return access.ok?fail('Chỉ Owner được cập nhật lịch thi.'):access;
+  if(!data.title||data.title.length>120||!validDay(data.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(data.time)||!Number.isInteger(data.duration)||data.duration<1||data.duration>600||data.location.length>160||data.note.length>1500)return fail('Thông tin lịch thi chưa hợp lệ.');
+  const sql=await getSql(); if(data.subjectId&&!(await sql`select id from subjects where id=${data.subjectId}`)[0])return fail('Môn học không tồn tại.');
+  const id=data.id||crypto.randomUUID();
+  if(data.id){
+    const changed=await sql`with changed as (update exam_schedule set title=${data.title},subject_id=${data.subjectId||null},exam_date=${data.date}::date,exam_time=${data.time},duration=${data.duration},location=${data.location},note=${data.note},updated_at=now() where id=${id} returning id,title) insert into mochi_admin_audit(id,actor_id,action,detail) select ${crypto.randomUUID()},${access.profile.user_id},'Sửa lịch thi',title from changed returning id`;
+    if(!changed.length)return fail('Lịch thi không tồn tại.');
+  }else{
+    await sql`with changed as (insert into exam_schedule(id,title,subject_id,exam_date,exam_time,duration,location,note) values(${id},${data.title},${data.subjectId||null},${data.date}::date,${data.time},${data.duration},${data.location},${data.note}) returning title) insert into mochi_admin_audit(id,actor_id,action,detail) select ${crypto.randomUUID()},${access.profile.user_id},'Thêm lịch thi',title from changed`;
+  }
+  return {ok:true,data:null};
+});
+export const removeExam = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>({id:String((input as {id?:unknown})?.id??'')})).handler(async ({context,data}):Promise<Ok<null>|Err>=>{
+  const access=await requireMember(context.userId);if(!requireOwner(access))return access.ok?fail('Chỉ Owner được xóa lịch thi.'):access;
+  const sql=await getSql();const rows=await sql`with removed as (delete from exam_schedule where id=${data.id} returning title) insert into mochi_admin_audit(id,actor_id,action,detail) select ${crypto.randomUUID()},${access.profile.user_id},'Xóa lịch thi',title from removed returning id`;
+  return rows.length?{ok:true,data:null}:fail('Lịch thi không tồn tại.');
+});
+export const saveExamPlan = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>{
+  const x=(input??{}) as Partial<ExamPlan>;return {examId:typeof x.examId==='string'?x.examId:'',chapters:Number(x.chapters),minutes:Number(x.minutes),startDate:typeof x.startDate==='string'?x.startDate:'',completed:Array.isArray(x.completed)?x.completed.filter(v=>Number.isInteger(v)&&v>=0&&v<100).slice(0,100):[]};
+}).handler(async ({context,data}):Promise<Ok<null>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;
+  const sql=await getSql();const rows=await sql<{date:string}>`select exam_date::text as date from exam_schedule where id=${data.examId}`;
+  if(!rows[0]||!validDay(data.startDate)||data.startDate>=rows[0].date||!Number.isInteger(data.chapters)||data.chapters<1||data.chapters>100||!Number.isInteger(data.minutes)||data.minutes<5||data.minutes>600)return fail('Kế hoạch không hợp lệ. Ngày bắt đầu phải trước ngày thi.');
+  const completed=[...new Set(data.completed)].filter(i=>i<planDays(data,rows[0].date).length);
+  await sql`insert into exam_plans(user_id,exam_id,chapters,minutes,start_date,completed) values(${access.profile.user_id},${data.examId},${data.chapters},${data.minutes},${data.startDate}::date,${JSON.stringify(completed)}::jsonb) on conflict(user_id,exam_id) do update set chapters=excluded.chapters,minutes=excluded.minutes,start_date=excluded.start_date,completed=excluded.completed`;
+  return {ok:true,data:null};
+});
+async function learningCounts(sql:Awaited<ReturnType<typeof getSql>>,uid:string,day:string){
+  const a=await sql<{read:number;mix:number}>`select count(distinct document_id) filter(where kind='view') as read,count(distinct subject_name) filter(where kind in ('view','attempt')) as mix from activity where user_id=${uid} and (created_at at time zone 'Asia/Ho_Chi_Minh')::date=${day}::date`;
+  const q=await sql<{quiz:number}>`select count(distinct document_id) as quiz from quiz_results where user_id=${uid} and (created_at at time zone 'Asia/Ho_Chi_Minh')::date=${day}::date`;
+  return {read:Number(a[0]?.read??0),mix:Number(a[0]?.mix??0),quiz:Number(q[0]?.quiz??0)};
+}
+async function walletFor(sql:Awaited<ReturnType<typeof getSql>>,uid:string):Promise<Wallet>{
+  const rows=await sql<Wallet>`select xp,coins,inventory,equipped,companion from mochi_wallet where user_id=${uid}`;
+  return rows[0]??{xp:0,coins:0,inventory:[],equipped:'',companion:'owl'};
+}
+export const loadLearning = createServerFn({method:'GET'}).middleware([authMiddleware]).handler(async ({context}):Promise<Ok<Learning>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;
+  const uid=access.profile.user_id,sql=await getSql(),day=vietnamDay();
+  const [counts,wallet,claims,history,results,recent]=await Promise.all([
+    learningCounts(sql,uid,day),walletFor(sql,uid),sql<{task:string}>`select task from mochi_daily_claims where user_id=${uid} and study_date=${day}::date`,
+    sql<{date:string;count:number}>`select (created_at at time zone 'Asia/Ho_Chi_Minh')::date::text as date,count(distinct document_id) as count from activity where user_id=${uid} and kind in ('view','attempt') and created_at>=now()-interval '370 days' group by 1 order by 1 desc`,
+    sql<{attempts:number;accuracy:number|null}>`select count(*) as attempts, round(100.0*sum(score)/nullif(sum(total),0),1)::float as accuracy from quiz_results where user_id=${uid}`,
+    sql<{document_id:string}>`select a.document_id from activity a join documents d on d.id=a.document_id where a.user_id=${uid} and a.kind in ('view','attempt') order by a.created_at desc limit 1`
+  ]);
+  const dates=new Set(history.map(x=>x.date));let streak=0;let start=dates.has(day)?day:addDays(day,-1);while(dates.has(start)&&streak<370){streak++;start=addDays(start,-1);}
+  return {ok:true,data:{day,...counts,wallet,claimed:claims.map(x=>x.task),streak,attempts:Number(results[0]?.attempts??0),accuracy:results[0]?.accuracy??null,recentId:recent[0]?.document_id??null,days:Array.from({length:7},(_,i)=>{const date=addDays(day,i-6);return {date,count:Number(history.find(x=>x.date===date)?.count??0)};})}};
+});
+export const claimMochiTask = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>({id:String((input as {id?:unknown})?.id??'')})).handler(async ({context,data}):Promise<Ok<Wallet>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;
+  const task=TASKS.find(t=>t.id===data.id);if(!task)return fail('Nhiệm vụ không tồn tại.');
+  const uid=access.profile.user_id,sql=await getSql(),day=vietnamDay(),counts=await learningCounts(sql,uid,day);
+  if(counts[task.id]<task.target)return fail('Bạn chưa hoàn thành nhiệm vụ.');
+  const rows=await sql<Wallet>`with claim as (insert into mochi_daily_claims(user_id,study_date,task) values(${uid},${day}::date,${task.id}) on conflict do nothing returning user_id) insert into mochi_wallet(user_id,xp,coins) select user_id,${task.xp},${task.coins} from claim on conflict(user_id) do update set xp=mochi_wallet.xp+excluded.xp,coins=mochi_wallet.coins+excluded.coins returning xp,coins,inventory,equipped,companion`;
+  return rows[0]?{ok:true,data:rows[0]}:fail('Phần thưởng hôm nay đã được nhận.');
+});
+export const mochiShop = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>{const x=(input??{}) as {id?:unknown;action?:unknown};return {id:String(x.id??''),action:String(x.action??'')};}).handler(async ({context,data}):Promise<Ok<Wallet>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;
+  const uid=access.profile.user_id,sql=await getSql();
+  if(data.action==='companion'){
+    if(!spirits.some(x=>x.id===data.id))return fail('Linh thú không hợp lệ.');
+    await sql`insert into mochi_wallet(user_id,companion) values(${uid},${data.id}) on conflict(user_id) do update set companion=excluded.companion`;
+  }else if(data.action==='equip'&&data.id===''){
+    await sql`update mochi_wallet set equipped='' where user_id=${uid}`;
+  }else{
+    const item=SHOP.find(x=>x.id===data.id);if(!item)return fail('Vật phẩm không tồn tại.');
+    if(data.action==='buy'){
+      const bought=await sql`update mochi_wallet set coins=coins-${item.price},inventory=inventory||jsonb_build_array(${item.id}::text) where user_id=${uid} and coins>=${item.price} and xp>=${(item.level-1)*150} and not (inventory @> jsonb_build_array(${item.id}::text)) returning user_id`;
+      if(!bought.length)return fail('Bạn chưa đủ xu/cấp độ hoặc đã sở hữu vật phẩm.');
+    }else if(data.action==='equip'){
+      const equipped=await sql`update mochi_wallet set equipped=${item.id} where user_id=${uid} and inventory @> jsonb_build_array(${item.id}::text) returning user_id`;
+      if(!equipped.length)return fail('Bạn chưa sở hữu vật phẩm.');
+    }else return fail('Thao tác không hợp lệ.');
+  }
+  return {ok:true,data:await walletFor(sql,uid)};
+});
+export const myGpaTimeline = createServerFn({method:'GET'}).middleware([authMiddleware]).handler(async ({context}):Promise<Ok<{id:string;gpa:number|null;credits:number;createdAt:string}[]>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;const sql=await getSql();
+  const rows=await sql<{id:string;gpa:number|null;credits:number;createdAt:string}>`select id,gpa::float as gpa,completed_credits::float as credits,created_at::text as "createdAt" from gpa_calculations where user_id=${access.profile.user_id} order by created_at desc limit 100`;
+  return {ok:true,data:rows};
+});
+export const loadAdminOverview = createServerFn({method:'GET'}).middleware([authMiddleware]).handler(async ({context}):Promise<Ok<AdminOverview>|Err>=>{
+  const access=await requireMember(context.userId);if(!requireOwner(access))return access.ok?fail('Chỉ Owner được truy cập.'):access;
+  const sql=await getSql(),day=vietnamDay();
+  const [totals,days,top,audit]=await Promise.all([
+    sql<{members:number;active:number;docs:number;pending:number;exams:number;quizzes:number}>`select (select count(*) from profiles where role='user') as members,(select count(distinct user_id) from activity where (created_at at time zone 'Asia/Ho_Chi_Minh')::date=${day}::date) as active,(select count(*) from documents) as docs,(select count(*) from submissions where status='pending') as pending,(select count(*) from exam_schedule where exam_date>=${day}::date) as exams,(select count(*) from quiz_results) as quizzes`,
+    sql<{date:string;count:number}>`select (created_at at time zone 'Asia/Ho_Chi_Minh')::date::text as date,count(*) as count from activity where created_at>=now()-interval '8 days' group by 1`,
+    sql<{name:string;count:number}>`select d.name,count(*) as count from activity a join documents d on d.id=a.document_id where a.created_at>=now()-interval '30 days' group by d.id,d.name order by count(*) desc,d.name limit 8`,
+    sql<{action:string;detail:string;createdAt:string}>`select action,detail,created_at::text as "createdAt" from mochi_admin_audit order by created_at desc limit 30`
+  ]);
+  return {ok:true,data:{...totals[0],days:Array.from({length:7},(_,i)=>{const date=addDays(day,i-6);return {date,count:Number(days.find(x=>x.date===date)?.count??0)};}),top,audit}};
+});
+
+export const listBosses = createServerFn({method:'GET'}).middleware([authMiddleware]).handler(async ({context}):Promise<Ok<Boss[]>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;
+  const uid=access.profile.user_id,sql=await getSql(),day=vietnamDay();
+  const rows=await sql<{id:string;title:string;subjectId:string|null;questions:BossQuestion[];won:boolean;attempted:boolean}>`select b.id,b.title,b.subject_id as "subjectId",b.questions,exists(select 1 from mochi_boss_wins w where w.boss_id=b.id and w.user_id=${uid}) as won,exists(select 1 from mochi_boss_attempts a where a.boss_id=b.id and a.user_id=${uid} and a.study_date=${day}::date) as attempted from mochi_bosses b order by b.created_at desc limit 100`;
+  return {ok:true,data:rows.map(b=>({...b,questions:b.questions.map(q=>({text:q.text,options:q.options}))}))};
+});
+export const addBoss = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>{
+  const x=(input??{}) as {title?:unknown;subjectId?:unknown;questions?:unknown};const str=(s:unknown)=>typeof s==='string'?s.trim():'';
+  return {title:str(x.title),subjectId:str(x.subjectId),questions:Array.isArray(x.questions)?x.questions.slice(0,11).map((raw:unknown)=>{const q=(raw??{}) as Partial<BossQuestion>;return {text:str(q.text),options:Array.isArray(q.options)?q.options.map(str).slice(0,5):[],correct:Number(q.correct)}}):[]};
+}).handler(async ({context,data}):Promise<Ok<null>|Err>=>{
+  const access=await requireMember(context.userId);if(!requireOwner(access))return access.ok?fail('Chỉ Owner được tạo Boss.'):access;
+  if(!data.title||data.title.length>120||data.questions.length<3||data.questions.length>10||data.questions.some(q=>!q.text||q.text.length>800||q.options.length!==4||q.options.some(o=>!o||o.length>400)||new Set(q.options).size!==4||!Number.isInteger(q.correct)||q.correct<0||q.correct>3))return fail('Boss cần 3–10 câu, mỗi câu 4 lựa chọn khác nhau và một đáp án đúng.');
+  const sql=await getSql();if(data.subjectId&&!(await sql`select id from subjects where id=${data.subjectId}`)[0])return fail('Môn học không tồn tại.');
+  await sql`insert into mochi_bosses(id,title,subject_id,questions) values(${crypto.randomUUID()},${data.title},${data.subjectId||null},${JSON.stringify(data.questions)}::jsonb)`;
+  return {ok:true,data:null};
+});
+export const deleteBoss = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>({id:String((input as {id?:unknown})?.id??'')})).handler(async ({context,data}):Promise<Ok<null>|Err>=>{
+  const access=await requireMember(context.userId);if(!requireOwner(access))return access.ok?fail('Chỉ Owner được xóa Boss.'):access;
+  const sql=await getSql();await sql`delete from mochi_bosses where id=${data.id}`;return {ok:true,data:null};
+});
+export const fightBoss = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>{const x=(input??{}) as {id?:unknown;answers?:unknown};return {id:typeof x.id==='string'?x.id:'',answers:Array.isArray(x.answers)?x.answers.slice(0,11).map(a=>typeof a==='number'?a:-1):[]};}).handler(async ({context,data}):Promise<Ok<{score:number;total:number;won:boolean;rewarded:boolean}>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;
+  const sql=await getSql(),uid=access.profile.user_id,day=vietnamDay();
+  const rows=await sql<{questions:BossQuestion[]}>`select questions from mochi_bosses where id=${data.id}`;
+  if(!rows[0])return fail('Boss không tồn tại.');const result=gradeBoss(rows[0].questions,data.answers);if(!result)return fail('Hãy trả lời đầy đủ các câu hỏi.');
+  if(access.profile.role==='owner')return {ok:true,data:{...result,rewarded:false}};
+  const saved=await sql<{attempted:number;rewarded:number}>`with attempt as (insert into mochi_boss_attempts(user_id,boss_id,study_date,score,total) values(${uid},${data.id},${day}::date,${result.score},${result.total}) on conflict do nothing returning user_id,boss_id), win as (insert into mochi_boss_wins(user_id,boss_id) select user_id,boss_id from attempt where ${result.won}::boolean on conflict do nothing returning user_id), reward as (insert into mochi_wallet(user_id,xp,coins) select user_id,100,50 from win on conflict(user_id) do update set xp=mochi_wallet.xp+excluded.xp,coins=mochi_wallet.coins+excluded.coins returning user_id) select (select count(*) from attempt) as attempted,(select count(*) from reward) as rewarded`;
+  if(!Number(saved[0]?.attempted))return fail('Bạn đã thử Boss này hôm nay. Hãy quay lại ngày mai.');
+  return {ok:true,data:{...result,rewarded:Number(saved[0]?.rewarded)>0}};
+});
+export const listSemesters = createServerFn({method:'GET'}).middleware([authMiddleware]).handler(async ({context}):Promise<Ok<Semester[]>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;const sql=await getSql();
+  return {ok:true,data:await sql<Semester>`select id,label,credits,gpa::float as gpa from mochi_semesters where user_id=${access.profile.user_id} order by created_at limit 100`};
+});
+export const saveSemester = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>{const x=(input??{}) as Partial<Semester>;return {id:typeof x.id==='string'?x.id:'',label:typeof x.label==='string'?x.label.trim():'',credits:Number(x.credits),gpa:Number(x.gpa)};}).handler(async ({context,data}):Promise<Ok<null>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;
+  if(!data.label||data.label.length>80||!Number.isInteger(data.credits)||data.credits<1||data.credits>200||!Number.isFinite(data.gpa)||data.gpa<0||data.gpa>4)return fail('Học kỳ, tín chỉ hoặc GPA chưa hợp lệ.');
+  const sql=await getSql(),uid=access.profile.user_id;
+  if(data.id){const changed=await sql`update mochi_semesters set label=${data.label},credits=${data.credits},gpa=${data.gpa} where user_id=${uid} and id=${data.id} returning id`;if(!changed.length)return fail('Không tìm thấy học kỳ.');}
+  else await sql`insert into mochi_semesters(id,user_id,label,credits,gpa) values(${crypto.randomUUID()},${uid},${data.label},${data.credits},${data.gpa})`;
+  return {ok:true,data:null};
+});
+export const deleteSemester = createServerFn({method:'POST'}).middleware([authMiddleware]).validator((input:unknown)=>({id:String((input as {id?:unknown})?.id??'')})).handler(async ({context,data}):Promise<Ok<null>|Err>=>{
+  const access=await requireMember(context.userId);if(!access.ok)return access;const sql=await getSql();await sql`delete from mochi_semesters where user_id=${access.profile.user_id} and id=${data.id}`;return {ok:true,data:null};
+});

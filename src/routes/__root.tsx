@@ -4,7 +4,7 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "Thư viện tài liệu";
+const APP_NAME = "Mochi Library · Learning Journey";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -14,9 +14,9 @@ export const Route = createRootRoute({
       { title: APP_NAME },
       {
         name: "description",
-        content: "Thư viện tài liệu dùng chung: đăng nhập trên mọi máy, chủ web quản lý và chặn người dùng ngay.",
+        content: "Thư viện học tập, luyện thi và thế giới linh thú Mochi.",
       },
-      { name: "theme-color", content: "#f6f3ea" },
+      { name: "theme-color", content: "#f7f8f4" },
     ],
     scripts: [{ children: THEME_INIT_SCRIPT }],
     links: [
@@ -25,7 +25,7 @@ export const Route = createRootRoute({
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap",
       },
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },

@@ -123,20 +123,21 @@ export function AuthScreen() {
   }
 
   return (
-    <div className="min-h-screen bg-bg text-fg">
-      <header className="border-b border-line bg-pink">
+    <div className="mochi-auth min-h-screen bg-bg text-fg">
+      <header className="mochi-auth-header border-b border-line bg-pink">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-4">
           <span className="grid size-11 place-items-center rounded-2xl bg-surface text-accent shadow-sm">
-            <img src="/mascots/pixel-slime.svg" alt="" aria-hidden="true" className="size-9" />
+            <img src="/favicon.svg" alt="" aria-hidden="true" className="size-9" />
           </span>
           <div>
-            <p className="text-lg font-semibold leading-tight text-accent">Thư viện tài liệu</p>
-            <p className="text-sm text-muted">Dùng được trên mọi máy</p>
+            <p className="text-lg font-semibold leading-tight text-accent">Mochi Library</p>
+            <p className="text-sm text-muted">Learning Journey</p>
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-md px-4 py-8">
-        <div className="rounded-3xl border border-line bg-surface p-5 shadow-sm">
+      <main className="mochi-auth-layout mx-auto w-full px-4 py-8">
+        <section className="mochi-auth-art" aria-label="Giới thiệu Mochi Library"><div className="mochi-auth-copy"><p className="mochi-eyebrow">CHÀO MỪNG ĐẾN MOCHI</p><h2>Một góc nhỏ.<br/>Một thế giới tri thức.</h2><p>Khám phá tài liệu, luyện thi và đồng hành cùng linh thú của riêng bạn.</p></div><div className="mochi-auth-mascot"><img src="/mascots/pixel-night-cat.svg" alt=""/><span>Hành trình của bạn bắt đầu tại đây.</span></div></section>
+        <div className="mochi-auth-card rounded-3xl border border-line bg-surface p-5 shadow-sm">
           <div className="mb-5 grid grid-cols-2 gap-1 rounded-full bg-pink p-1" role="tablist" aria-label="Kiểu đăng nhập">
             <button
               type="button"
