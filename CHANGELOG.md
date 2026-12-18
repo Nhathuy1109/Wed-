@@ -1,3 +1,10 @@
+# Mochi Library 2.0 – Learning Journey
+
+- Dashboard học tập cá nhân, lịch thi Owner/User, kế hoạch ôn tập.
+- Mochi World: XP/xu, cấp độ, kho, cửa hàng, Boss chấm server.
+- GPA Studio, quản lý học kỳ, Admin Center và điều hướng responsive.
+- Migration cộng thêm 0013; kiểm thử logic `npm run test:mochi`. Xem MOCHI-2.0-README.md trước khi triển khai.
+
 # Các mục đã bổ sung, chỉnh sửa
 
 1. **Lưu kết quả làm đề** — bảng `quiz_results`; `saveQuizResult`; xếp hạng theo tổng điểm cao nhất (%) của từng đề; hiện kỷ lục trên từng đề và thẻ kết quả sau khi làm.
@@ -23,3 +30,9 @@
 - Khu vườn hỗ trợ chọn linh thú, đồng bộ với trang chủ và chăm sóc có bộ đếm lưu cục bộ.
 - Tinh chỉnh thanh điều hướng và thay khung tải ban đầu bằng màn mở cổng pixel.
 - Chi tiết hướng dẫn nằm trong `UPGRADE-NOTES.md`.
+
+## 2.1 — Cozy Fantasy UI
+- New desktop sidebar and six-item mobile navigation with more panel; quick theme toggle.
+- Refined light/dark design tokens, dashboard, cards, exam calendar, library and login.
+- Local pixel WebP landscapes and SVG inventory art, existing companion collection retained.
+- No database, API, authentication, permission or scoring changes. See MOCHI-2.1-UI-README.md for verification and limitations.
